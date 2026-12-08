@@ -36,7 +36,8 @@ const (
 	TemplateDelimsClose              = "}}"
 	BytesInMebibyte                  = 1048576
 	defaultNativeImageExecutablePath = "service/bin/native-executable"
-	limitGCThreadsEnvVar             = "LAUNCHER_EXPERIMENTAL_LIMIT_GC_THREADS"
+	limitGCThreadsEnvVar             = "LAUNCHER_LIMIT_GC_THREADS"
+	experimentalLimitGCThreadsEnvVar = "LAUNCHER_EXPERIMENTAL_LIMIT_GC_THREADS"
 )
 
 type ServiceCmds struct {
@@ -315,13 +316,9 @@ func delim(str string) string {
 func createJvmOpts(combinedJvmOpts []string, customConfig *CustomLauncherConfig, logger io.WriteCloser) ([]string, *uint64, error) {
 	if isEnvVarSet("CONTAINER") && !customConfig.DisableContainerSupport && !hasMaxRAMOverride(combinedJvmOpts) {
 		_, _ = fmt.Fprintln(logger, "Container support enabled")
-		limitGCThreads := customConfig.Experimental.LimitGCThreads
-		if value, set := os.LookupEnv(limitGCThreadsEnvVar); set && value != "" {
-			var err error
-			limitGCThreads, err = strconv.ParseBool(value)
-			if err != nil {
-				return nil, nil, errors.Wrapf(err, "invalid %s value", limitGCThreadsEnvVar)
-			}
+		limitGCThreads, err := limitGCThreadsEnabled(customConfig)
+		if err != nil {
+			return nil, nil, err
 		}
 		var maxHeapSizeInBytes *uint64
 		cgroupMemoryLimitInBytes, err := getCGroupMemoryLimitInBytes()
@@ -370,6 +367,25 @@ func createJvmOpts(combinedJvmOpts []string, customConfig *CustomLauncherConfig,
 	}
 
 	return combinedJvmOpts, nil, nil
+}
+
+// limitGCThreadsEnabled resolves whether GC thread limiting is on. A non-empty envvar wins, with the graduated name
+// taking precedence over the experimental one, then the top-level config field. It defaults to enabled, so the
+// deprecated experimental field can only ever agree with the default and is not consulted.
+func limitGCThreadsEnabled(customConfig *CustomLauncherConfig) (bool, error) {
+	for _, envVar := range []string{limitGCThreadsEnvVar, experimentalLimitGCThreadsEnvVar} {
+		if value, set := os.LookupEnv(envVar); set && value != "" {
+			enabled, err := strconv.ParseBool(value)
+			if err != nil {
+				return false, errors.Wrapf(err, "invalid %s value", envVar)
+			}
+			return enabled, nil
+		}
+	}
+	if customConfig.LimitGCThreads != nil {
+		return *customConfig.LimitGCThreads, nil
+	}
+	return true, nil
 }
 
 func ensureGCThreads(args []string, filesystem fs.FS, hostProcessors int, maxHeapSizeInBytes *uint64, logger io.Writer) ([]string, error) {

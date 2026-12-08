@@ -370,7 +370,7 @@ env:
 			},
 		},
 		{
-			name: "limitGcThreads is parsed",
+			name: "experimental limitGcThreads is parsed",
 			data: `
 configType: java
 configVersion: 1
@@ -388,6 +388,25 @@ experimental:
 					Experimental: ExperimentalLauncherConfig{
 						LimitGCThreads: true,
 					},
+				},
+			},
+		},
+		{
+			name: "top-level limitGcThreads is parsed",
+			data: `
+configType: java
+configVersion: 1
+limitGcThreads: false
+`,
+			want: PrimaryCustomLauncherConfig{
+				VersionedConfig: VersionedConfig{
+					Version: 1,
+				},
+				CustomLauncherConfig: CustomLauncherConfig{
+					TypedConfig: TypedConfig{
+						Type: "java",
+					},
+					LimitGCThreads: new(false),
 				},
 			},
 		},

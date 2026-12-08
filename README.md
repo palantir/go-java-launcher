@@ -207,18 +207,23 @@ the launcher falls back to percentage-based heap sizing because the limit can't 
 
 ### Limiting GC threads
 
-This experimental option limits the number of parallel GC threads when G1 is explicitly enabled, based on
-the number of available cores and the cgroup ``cpu.shares`` or ``cpu.weight``. Available cores are capped
-by both CPU affinity and the CPU quota, matching the JVM's container-aware default. This can reduce
-unnecessarily large numbers of GC threads without exceeding that default.
+When G1 is explicitly enabled, the launcher limits the number of parallel GC threads based on the number of available
+cores and the cgroup ``cpu.shares`` or ``cpu.weight``. Available cores are capped by both CPU affinity and the CPU
+quota, matching the JVM's container-aware default. This can reduce unnecessarily large numbers of GC threads without
+exceeding that default.
 
-```
-experimental:
-  limitGcThreads: true
+This is enabled by default. To opt out, set:
+
+```yaml
+limitGcThreads: false
 ```
 
-This can also be set with the envvar `LAUNCHER_EXPERIMENTAL_LIMIT_GC_THREADS`. A non-empty value overrides this
-setting; an empty value is ignored.
+This can also be set with the envvar ``LAUNCHER_LIMIT_GC_THREADS``. A non-empty value overrides this setting; an empty
+value is ignored. The previous experimental envvar ``LAUNCHER_EXPERIMENTAL_LIMIT_GC_THREADS`` is still honored when
+``LAUNCHER_LIMIT_GC_THREADS`` is unset or empty.
+
+The previous ``experimental.limitGcThreads`` setting is still accepted for backwards compatibility, but has no effect
+now that the behavior is on by default. Use the top-level ``limitGcThreads: false`` to opt out.
 
 It uses the sizing formula:
 
@@ -240,7 +245,7 @@ The launcher does not set ``ConcGCThreads`` or validate explicit thread counts.
 
 This only applies in JVM container mode (``CONTAINER`` set), with container support enabled and no
 ``-XX:MaxRAM=``, ``-XX:ActiveProcessorCount=``, ``-XX:ParallelGCThreads=``, or ``-XX:ConcGCThreads=`` override.
-An explicit parallel or concurrent GC thread count makes ``limitGcThreads`` inert: both CPU-based sizing
+An explicit parallel or concurrent GC thread count makes GC thread limiting inert: both CPU-based sizing
 and the heap-based thread cap are skipped, leaving the supplied options unchanged.
 
 ### Trimming the native heap

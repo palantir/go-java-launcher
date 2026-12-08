@@ -153,43 +153,60 @@ func TestMkdirChecksDirectorySyntax(t *testing.T) {
 }
 
 func TestCreateJvmOpts_GCThreadsActivationGates(t *testing.T) {
-	t.Setenv(limitGCThreadsEnvVar, "")
-	require.NoError(t, os.Unsetenv(limitGCThreadsEnvVar))
+	for _, envVar := range []string{limitGCThreadsEnvVar, experimentalLimitGCThreadsEnvVar} {
+		t.Setenv(envVar, "")
+		require.NoError(t, os.Unsetenv(envVar))
+	}
 	for _, tc := range []struct {
-		name              string
-		enabled           bool
-		envOverride       *string
-		collector         string
-		container         bool
-		disableContainer  bool
-		maxRAMOverride    bool
-		processorCount    string
-		concurrentThreads string
-		wantActive        bool
-		wantError         bool
+		name                string
+		config              *bool
+		experimental        bool
+		envOverride         *string
+		experimentalEnv     *string
+		collector           string
+		container           bool
+		disableContainer    bool
+		maxRAMOverride      bool
+		processorCount      string
+		concurrentThreads   string
+		wantActive          bool
+		wantError           bool
+		wantErrorEnvVarName string
 	}{
-		{name: "explicit G1", enabled: true, collector: "-XX:+UseG1GC", container: true, wantActive: true},
-		{name: "no explicit collector is inert", enabled: true, container: true},
-		{name: "explicit non-G1", enabled: true, collector: "-XX:+UseZGC", container: true},
-		{name: "explicitly disabled G1", enabled: true, collector: "-XX:-UseG1GC", container: true},
-		{name: "flag disabled", collector: "-XX:+UseG1GC", container: true},
-		{name: "outside container", enabled: true, collector: "-XX:+UseG1GC"},
-		{name: "container support disabled", enabled: true, collector: "-XX:+UseG1GC", container: true, disableContainer: true},
-		{name: "MaxRAM override", enabled: true, collector: "-XX:+UseG1GC", container: true, maxRAMOverride: true},
-		{name: "active processor override", enabled: true, collector: "-XX:+UseG1GC", container: true, processorCount: "2"},
+		{name: "enabled by default with explicit G1", collector: "-XX:+UseG1GC", container: true, wantActive: true},
+		{name: "explicitly enabled", config: new(true), collector: "-XX:+UseG1GC", container: true, wantActive: true},
+		{name: "explicitly disabled", config: new(false), collector: "-XX:+UseG1GC", container: true},
+		{name: "deprecated experimental enabled", experimental: true, collector: "-XX:+UseG1GC", container: true, wantActive: true},
+		{name: "top-level disable wins over deprecated experimental", config: new(false), experimental: true, collector: "-XX:+UseG1GC", container: true},
+		{name: "no explicit collector is inert", container: true},
+		{name: "explicit non-G1", collector: "-XX:+UseZGC", container: true},
+		{name: "explicitly disabled G1", collector: "-XX:-UseG1GC", container: true},
+		{name: "outside container", collector: "-XX:+UseG1GC"},
+		{name: "container support disabled", collector: "-XX:+UseG1GC", container: true, disableContainer: true},
+		{name: "MaxRAM override", collector: "-XX:+UseG1GC", container: true, maxRAMOverride: true},
+		{name: "active processor override", collector: "-XX:+UseG1GC", container: true, processorCount: "2"},
 		{name: "env cannot override explicit processor count", envOverride: new("true"), collector: "-XX:+UseG1GC", container: true, processorCount: "2"},
-		{name: "explicit concurrent threads", enabled: true, collector: "-XX:+UseG1GC", container: true, concurrentThreads: "14"},
+		{name: "explicit concurrent threads", collector: "-XX:+UseG1GC", container: true, concurrentThreads: "14"},
 		{name: "env cannot override explicit concurrent threads", envOverride: new("true"), collector: "-XX:+UseG1GC", container: true, concurrentThreads: "14"},
-		{name: "env enables disabled config", envOverride: new("true"), collector: "-XX:+UseG1GC", container: true, wantActive: true},
-		{name: "env disables enabled config", enabled: true, envOverride: new("false"), collector: "-XX:+UseG1GC", container: true},
-		{name: "empty env preserves disabled config", envOverride: new(""), collector: "-XX:+UseG1GC", container: true},
-		{name: "empty env preserves enabled config", enabled: true, envOverride: new(""), collector: "-XX:+UseG1GC", container: true, wantActive: true},
-		{name: "invalid env rejects disabled config", envOverride: new("invalid"), container: true, wantError: true},
-		{name: "invalid env rejects enabled config", enabled: true, envOverride: new("invalid"), container: true, wantError: true},
+		{name: "env enables disabled config", config: new(false), envOverride: new("true"), collector: "-XX:+UseG1GC", container: true, wantActive: true},
+		{name: "env disables default", envOverride: new("false"), collector: "-XX:+UseG1GC", container: true},
+		{name: "env disables enabled config", config: new(true), envOverride: new("false"), collector: "-XX:+UseG1GC", container: true},
+		{name: "empty env preserves disabled config", config: new(false), envOverride: new(""), collector: "-XX:+UseG1GC", container: true},
+		{name: "empty env preserves default", envOverride: new(""), collector: "-XX:+UseG1GC", container: true, wantActive: true},
+		{name: "experimental env enables disabled config", config: new(false), experimentalEnv: new("true"), collector: "-XX:+UseG1GC", container: true, wantActive: true},
+		{name: "experimental env disables default", experimentalEnv: new("false"), collector: "-XX:+UseG1GC", container: true},
+		{name: "env wins over experimental env", envOverride: new("true"), experimentalEnv: new("false"), collector: "-XX:+UseG1GC", container: true, wantActive: true},
+		{name: "empty env falls through to experimental env", envOverride: new(""), experimentalEnv: new("false"), collector: "-XX:+UseG1GC", container: true},
+		{name: "invalid env rejects disabled config", config: new(false), envOverride: new("invalid"), container: true, wantError: true, wantErrorEnvVarName: limitGCThreadsEnvVar},
+		{name: "invalid env rejects default", envOverride: new("invalid"), container: true, wantError: true, wantErrorEnvVarName: limitGCThreadsEnvVar},
+		{name: "invalid experimental env rejects default", experimentalEnv: new("invalid"), container: true, wantError: true, wantErrorEnvVarName: experimentalLimitGCThreadsEnvVar},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.envOverride != nil {
 				t.Setenv(limitGCThreadsEnvVar, *tc.envOverride)
+			}
+			if tc.experimentalEnv != nil {
+				t.Setenv(experimentalLimitGCThreadsEnvVar, *tc.experimentalEnv)
 			}
 			t.Setenv("CONTAINER", "")
 			if !tc.container {
@@ -210,13 +227,15 @@ func TestCreateJvmOpts_GCThreadsActivationGates(t *testing.T) {
 			}
 			config := CustomLauncherConfig{
 				DisableContainerSupport: tc.disableContainer,
-				Experimental:            ExperimentalLauncherConfig{LimitGCThreads: tc.enabled},
+				LimitGCThreads:          tc.config,
+				Experimental:            ExperimentalLauncherConfig{LimitGCThreads: tc.experimental},
 			}
 			var log bytes.Buffer
 			got, _, err := createJvmOpts(args, &config, &NoopClosingWriter{&log})
-			assert.Equal(t, tc.enabled, config.Experimental.LimitGCThreads, "environment override must not mutate config")
+			assert.Equal(t, tc.config, config.LimitGCThreads, "environment override must not mutate config")
+			assert.Equal(t, tc.experimental, config.Experimental.LimitGCThreads, "environment override must not mutate config")
 			if tc.wantError {
-				require.ErrorContains(t, err, "invalid "+limitGCThreadsEnvVar+" value")
+				require.ErrorContains(t, err, "invalid "+tc.wantErrorEnvVarName+" value")
 				assert.Nil(t, got)
 				return
 			}

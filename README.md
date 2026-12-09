@@ -218,10 +218,6 @@ This is enabled by default. To opt out, set:
 limitGcThreads: false
 ```
 
-This can also be set with the envvar ``LAUNCHER_LIMIT_GC_THREADS``. A non-empty value overrides this setting; an empty
-value is ignored. The previous experimental envvar ``LAUNCHER_EXPERIMENTAL_LIMIT_GC_THREADS`` is still honored when
-``LAUNCHER_LIMIT_GC_THREADS`` is unset or empty.
-
 The previous ``experimental.limitGcThreads`` setting is still accepted for backwards compatibility, but has no effect
 now that the behavior is on by default. Use the top-level ``limitGcThreads: false`` to opt out.
 

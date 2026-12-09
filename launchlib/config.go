@@ -88,8 +88,7 @@ type CustomLauncherConfig struct {
 	// LimitGCThreads controls GC thread sizing based on cgroup v2 cpu.weight (typically derived from the CPU request in
 	// Kubernetes), or cpu.shares on cgroup v1, capped by both runtime.NumCPU() and ceil(CPU quota / period), matching
 	// the JVM's container CPU count. The quota comes from cpu.max on cgroup v2 or cpu.cfs_quota_us/cpu.cfs_period_us on
-	// cgroup v1. Enabled when unset; set to false to opt out. A non-empty LAUNCHER_LIMIT_GC_THREADS or
-	// LAUNCHER_EXPERIMENTAL_LIMIT_GC_THREADS envvar overrides this setting, in that order of precedence.
+	// cgroup v1. Enabled when unset; set to false to opt out.
 	//
 	// When enabled in container mode, the launcher adds -XX:ParallelGCThreads derived from these values
 	// unless -XX:ParallelGCThreads, -XX:ConcGCThreads, or -XX:ActiveProcessorCount is already set explicitly.
